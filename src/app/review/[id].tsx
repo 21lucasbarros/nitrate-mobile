@@ -131,7 +131,7 @@ export default function ReviewScreen() {
       <ScrollView contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingBottom: 32 }}>
         <Link href={`/u/${r.user.username}`} asChild>
           <Pressable className="flex-row items-center gap-2.5 active:opacity-70">
-            <Avatar name={r.user.name} username={r.user.username} size="sm" />
+            <Avatar name={r.user.name} username={r.user.username} avatar={r.user.avatar} size="sm" />
             <Text className="text-sm text-brand-slate">
               Review de <Text className="font-semibold text-foreground">{r.user.name}</Text>
             </Text>
@@ -217,7 +217,7 @@ export default function ReviewScreen() {
                 className="flex-row gap-3 border-b border-foreground/5 py-3.5">
                 <Link href={`/u/${c.user.username}`} asChild>
                   <Pressable hitSlop={4}>
-                    <Avatar name={c.user.name} username={c.user.username} size="sm" />
+                    <Avatar name={c.user.name} username={c.user.username} avatar={c.user.avatar} size="sm" />
                   </Pressable>
                 </Link>
                 <View className="min-w-0 flex-1">

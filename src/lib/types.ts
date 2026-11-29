@@ -68,6 +68,7 @@ export interface AuthResponse {
 export interface UserSummary {
   username: string;
   name: string;
+  avatar?: string | null; // caminho da foto na API (/users/x/avatar?v=...); null = sem foto
 }
 
 export interface UserProfile extends UserSummary {
@@ -79,10 +80,42 @@ export interface UserProfile extends UserSummary {
   reviewsCount: number;
   likesCount: number;
   watchlistCount: number;
+  seriesCount?: number;
+  seriesWatchlistCount?: number;
   followersCount: number;
   followingCount: number;
   favorites: Movie[];
   followedByMe: boolean | null; // null para visitantes e no próprio perfil
+  followsMe?: boolean | null; // este perfil segue quem está vendo ("Segue você")
+  badges?: Badge[]; // selos concedidos pelo admin
+  cover?: ProfileCover | null; // fundo do topo; null = a cena do primeiro favorito
+}
+
+/** uma cena de filme do TMDB no topo do perfil */
+export interface ProfileCover {
+  path: string;
+  tmdbId: number;
+  title: string;
+  year: number | null;
+  // enquadramento de 0 a 100 (como o object-position do CSS); null = o padrão
+  x?: number | null;
+  y?: number | null;
+}
+
+/** as cenas de um filme para escolher o fundo do perfil */
+export interface MovieBackdrops {
+  tmdbId: number;
+  title: string;
+  year: number | null;
+  backdrops: string[];
+}
+
+export interface Badge {
+  type: string; // FUNDADOR, INVESTIDOR... (ícone e cor em components/badges.tsx)
+  label: string;
+  description: string;
+  note: string | null; // nota pessoal do admin
+  awardedAt: string | null;
 }
 
 export interface SimilarUser extends UserSummary {

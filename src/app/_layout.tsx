@@ -68,12 +68,13 @@ export default function RootLayout() {
               <Stack.Screen name="filme/[id]" options={{ headerTransparent: true, title: '' }} />
               <Stack.Screen name="filme/tmdb/[tmdbId]" options={{ title: '' }} />
               <Stack.Screen name="pessoa/[tmdbId]" options={{ title: '' }} />
-              <Stack.Screen name="u/[username]/index" options={{ title: '' }} />
+              <Stack.Screen name="u/[username]/index" options={{ headerTransparent: true, title: '' }} />
               <Stack.Screen name="u/[username]/conexoes" options={{ title: '' }} />
               <Stack.Screen name="review/[id]" options={{ title: 'Review' }} />
               <Stack.Screen name="lista/[id]" options={{ title: 'Lista' }} />
               <Stack.Screen name="notificacoes" options={{ title: 'Radar de estreias' }} />
               <Stack.Screen name="configuracoes" options={{ title: 'Configurações' }} />
+              <Stack.Screen name="fundo-perfil" options={{ presentation: 'modal', title: 'Fundo do perfil' }} />
               <Stack.Screen name="registrar" options={{ presentation: 'modal', title: '' }} />
               <Stack.Screen name="favoritos-pessoas" options={{ presentation: 'modal', title: '' }} />
               <Stack.Screen name="compartilhar-story" options={{ presentation: 'modal', title: 'Compartilhar nos Stories' }} />

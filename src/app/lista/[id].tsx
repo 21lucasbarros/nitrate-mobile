@@ -84,7 +84,7 @@ export default function ListScreen() {
             </View>
             <Link href={`/u/${l.owner.username}`} asChild>
               <Pressable className="mt-3 flex-row items-center gap-2">
-                <Avatar name={l.owner.name} username={l.owner.username} size="xs" />
+                <Avatar name={l.owner.name} username={l.owner.username} avatar={l.owner.avatar} size="xs" />
                 <Text className="text-sm text-brand-slate">
                   <Text className="font-semibold text-foreground/90">{l.owner.name}</Text> · {l.filmsCount}{' '}
                   {l.filmsCount === 1 ? 'filme' : 'filmes'} · atualizada {timeAgo(l.updatedAt)}

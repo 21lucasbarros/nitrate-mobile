@@ -48,7 +48,7 @@ export function ReviewCard({ review, hideMovie = false, hideUser = false }: Revi
           <View className="mt-1.5 flex-row flex-wrap items-center gap-x-2.5 gap-y-1.5">
             {!hideUser && (
               <View className="flex-row items-center gap-1.5">
-                <Avatar name={user.name} username={user.username} size="xs" />
+                <Avatar name={user.name} username={user.username} avatar={user.avatar} size="xs" />
                 <Text className="text-sm font-semibold text-foreground/90">{user.name}</Text>
               </View>
             )}

@@ -10,4 +10,5 @@ export type PosterSize = 'w185' | 'w342' | 'w500';
 export const posterUrl = (path: string | null | undefined, size: PosterSize = 'w342') => tmdbImage(path, size);
 export const profileUrl = (path: string | null | undefined) => tmdbImage(path, 'w185');
 export const logoUrl = (path: string | null | undefined) => tmdbImage(path, 'w92');
-export const backdropUrl = (path: string | null | undefined) => tmdbImage(path, 'w1280');
+/** cena do filme; w780 para miniaturas */
+export const backdropUrl = (path: string | null | undefined, size: 'w780' | 'w1280' = 'w1280') => tmdbImage(path, size);

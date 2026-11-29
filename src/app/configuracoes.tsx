@@ -1,10 +1,14 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Constants from 'expo-constants';
 import { Image } from 'expo-image';
+import * as ImagePicker from 'expo-image-picker';
+import { useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 
+import { Avatar } from '@/components/avatar';
 import { Button, ErrorState, Field, Loading, SectionHeading } from '@/components/ui';
 import { errorMessage } from '@/lib/api';
 import { confirmAction, showError } from '@/lib/dialogs';
@@ -13,19 +17,36 @@ import { API_BASE_URL, WEB_URL } from '@/lib/config';
 import { openLegalPage, TMDB_NOTICE } from '@/lib/legal';
 import { meKey, useDebouncedValue, useMe } from '@/lib/hooks';
 import { usernameSchema } from '@/lib/schemas';
-import { changeMyPassword, checkUsernameAvailability, updateMyProfile } from '@/lib/services';
+import { coverContentPosition, coverPositionOf } from '@/lib/cover';
+import { backdropUrl } from '@/lib/images';
+import {
+  changeMyPassword,
+  checkUsernameAvailability,
+  logout,
+  removeMyAvatar,
+  removeMyCover,
+  updateMyProfile,
+  uploadMyAvatar,
+} from '@/lib/services';
+import { colors } from '@/lib/theme';
 import type { UserProfile } from '@/lib/types';
 
 // iguais aos limites do backend (AccountService)
 const NAME_MAX = 60;
 const BIO_MAX = 300;
+const AVATAR_MAX_BYTES = 15 * 1024 * 1024; // igual ao web; o backend confere de novo
 
 export default function SettingsScreen() {
   const me = useMe();
   const signOut = useAuthStore((s) => s.signOut);
 
   const confirmSignOut = () =>
-    confirmAction('Sair da conta?', undefined, 'Sair', () => signOut());
+    confirmAction('Sair da conta?', undefined, 'Sair', () => {
+      // sai na hora mesmo sem rede; o token só deixa de valer no backend se o pedido chegar
+      const token = useAuthStore.getState().token;
+      if (token) logout(token).catch(() => {});
+      signOut();
+    });
 
   if (me.isPending) return <Loading />;
   if (!me.data) return <ErrorState onRetry={() => me.refetch()} />;
@@ -112,6 +133,8 @@ function ProfileForm({ user }: { user: UserProfile }) {
     <View>
       <SectionHeading title="Perfil" />
       <View className="gap-5">
+        <AvatarSetting user={user} previewName={name || user.name} />
+        <CoverSetting user={user} />
         <Field label="Nome" value={name} onChangeText={edit(setName)} maxLength={NAME_MAX} autoComplete="name" />
         <View className="gap-1.5">
           <Field
@@ -156,6 +179,130 @@ function ProfileForm({ user }: { user: UserProfile }) {
           disabled={name.trim().length < 2 || !!usernameError || taken}
         />
       </View>
+    </View>
+  );
+}
+
+/** a foto é salva assim que escolhida e enquadrada, sem esperar o "Salvar perfil" */
+function AvatarSetting({ user, previewName }: { user: UserProfile; previewName: string }) {
+  const queryClient = useQueryClient();
+
+  const onSaved = (profile: UserProfile) => {
+    queryClient.setQueryData(meKey, profile);
+    queryClient.invalidateQueries({ queryKey: ['profile', user.username] });
+  };
+  const upload = useMutation({
+    mutationFn: uploadMyAvatar,
+    onSuccess: onSaved,
+    onError: (err) => showError('Não foi possível atualizar a foto', errorMessage(err, 'Tente outra imagem.')),
+  });
+  const remove = useMutation({
+    mutationFn: removeMyAvatar,
+    onSuccess: onSaved,
+    onError: (err) => showError('Não foi possível remover a foto', errorMessage(err)),
+  });
+  const busy = upload.isPending || remove.isPending;
+
+  // o recorte quadrado é o do sistema; o backend ainda recorta em círculo e reduz para 400px
+  const pick = async () => {
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.8,
+      shape: 'oval',
+    });
+    if (result.canceled) return;
+    const asset = result.assets[0];
+    if (asset.fileSize && asset.fileSize > AVATAR_MAX_BYTES) {
+      showError('Imagem grande demais', 'Use uma de até 15 MB.');
+      return;
+    }
+    upload.mutate({ uri: asset.uri, mimeType: asset.mimeType });
+  };
+
+  return (
+    <View className="flex-row items-center gap-5">
+      <View>
+        <Avatar name={previewName} username={user.username} avatar={user.avatar} size="lg" />
+        {busy && (
+          <View className="absolute inset-0 items-center justify-center rounded-full bg-background/60">
+            <ActivityIndicator color={colors.foreground} />
+          </View>
+        )}
+      </View>
+      <View className="flex-1 gap-2">
+        <View className="flex-row flex-wrap items-center gap-3">
+          <Button label={user.avatar ? 'Trocar foto' : 'Enviar foto'} icon="camera-outline" variant="secondary" size="sm" onPress={pick} disabled={busy} />
+          {user.avatar && (
+            <Pressable
+              onPress={() => confirmAction('Remover a foto?', undefined, 'Remover', () => remove.mutate())}
+              disabled={busy}
+              hitSlop={8}
+              className="flex-row items-center gap-1">
+              <Ionicons name="trash-outline" size={15} color={colors.slate} />
+              <Text className="text-sm text-brand-slate">Remover</Text>
+            </Pressable>
+          )}
+        </View>
+        <Text className="text-xs text-brand-slate/70">Você escolhe o enquadramento antes de salvar.</Text>
+      </View>
+    </View>
+  );
+}
+
+/** o fundo do topo do perfil: uma cena de filme, salva assim que escolhida (como a foto) */
+function CoverSetting({ user }: { user: UserProfile }) {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const preview = backdropUrl(user.cover?.path, 'w780');
+  const remove = useMutation({
+    mutationFn: removeMyCover,
+    onSuccess: (profile) => {
+      queryClient.setQueryData(meKey, profile);
+      queryClient.invalidateQueries({ queryKey: ['profile', user.username] });
+    },
+    onError: (err) => showError('Não foi possível remover o fundo', errorMessage(err)),
+  });
+
+  return (
+    <View className="gap-3">
+      <View className="aspect-video w-full overflow-hidden rounded-xl border border-foreground/10 bg-surface">
+        {preview ? (
+          <Image
+            source={preview}
+            style={{ width: '100%', height: '100%' }}
+            contentFit="cover"
+            contentPosition={coverContentPosition(coverPositionOf(user.cover))}
+            transition={150}
+          />
+        ) : (
+          <View className="flex-1 items-center justify-center">
+            <Ionicons name="image-outline" size={24} color="rgba(236,237,238,0.25)" />
+          </View>
+        )}
+      </View>
+      <View className="flex-row flex-wrap items-center gap-3">
+        <Button
+          label={user.cover ? 'Trocar fundo' : 'Escolher fundo'}
+          icon="image-outline"
+          variant="secondary"
+          size="sm"
+          onPress={() => router.push('/fundo-perfil')}
+          disabled={remove.isPending}
+        />
+        {user.cover && (
+          <Pressable onPress={() => remove.mutate()} disabled={remove.isPending} hitSlop={8} className="flex-row items-center gap-1">
+            <Ionicons name="trash-outline" size={15} color={colors.slate} />
+            <Text className="text-sm text-brand-slate">Remover</Text>
+          </Pressable>
+        )}
+      </View>
+      <Text className="text-xs text-brand-slate/70">
+        {user.cover
+          ? `Uma cena de ${user.cover.title}${user.cover.year ? ` (${user.cover.year})` : ''}.`
+          : 'O fundo do topo do seu perfil. Sem escolher, vale a cena do seu primeiro filme favorito.'}
+      </Text>
     </View>
   );
 }

@@ -50,7 +50,7 @@ function NotificationRow({ notification: n }: { notification: AppNotification })
       <Link href={`/u/${n.actor.username}`} asChild>
         <Pressable className={`flex-row items-center gap-4 border-b border-foreground/5 px-5 py-4 active:bg-surface ${n.read ? '' : 'bg-brand-orange/5'}`}>
           <View className="w-12 items-center">
-            <Avatar name={n.actor.name} username={n.actor.username} size="md" />
+            <Avatar name={n.actor.name} username={n.actor.username} avatar={n.actor.avatar} size="md" />
           </View>
           <View className="min-w-0 flex-1">
             <Text className="text-[15px] text-foreground" numberOfLines={2}>

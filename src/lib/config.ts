@@ -15,6 +15,15 @@ export const API_BASE_URL = (
   process.env.EXPO_PUBLIC_API_URL || devMachineUrl() || 'http://localhost:8080'
 ).replace(/\/+$/, '');
 
+/**
+ * URL completa de um arquivo servido pela API (ex.: a foto de perfil, "/users/ana/avatar?v=123").
+ * Só aceita caminho relativo à raiz: "//outro.site/x" ou "https://..." apontaria para outro domínio.
+ */
+export function apiAssetUrl(path: string | null | undefined): string | null {
+  if (!path || !path.startsWith('/') || path.startsWith('//')) return null;
+  return `${API_BASE_URL}${path}`;
+}
+
 /** endereço do Nitrate web, para compartilhar links; sem ele, compartilha só o texto */
 export const WEB_URL = process.env.EXPO_PUBLIC_WEB_URL?.replace(/\/+$/, '') || null;
 

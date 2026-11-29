@@ -36,7 +36,7 @@ export function UserRow({ user, detail, chevron = true }: { user: UserSummary; d
   return (
     <Link href={`/u/${user.username}`} asChild>
       <Pressable className="flex-row items-center gap-3 py-3 active:opacity-70">
-        <Avatar name={user.name} username={user.username} size="md" />
+        <Avatar name={user.name} username={user.username} avatar={user.avatar} size="md" />
         <View className="min-w-0 flex-1">
           <Text className="text-[15px] font-semibold text-foreground" numberOfLines={1}>
             {user.name}

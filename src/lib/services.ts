@@ -9,6 +9,7 @@ import type {
   FavoritePerson,
   LoginRequest,
   Movie,
+  MovieBackdrops,
   MovieCredits,
   MovieList,
   MovieListRequest,
@@ -42,6 +43,12 @@ const enc = encodeURIComponent;
 
 export const login = (data: LoginRequest) => post<AuthResponse>('/auth/login', data);
 export const register = (data: RegisterRequest) => post<AuthResponse>('/auth/register', data);
+/**
+ * encerra o token no backend, para ele não valer mais mesmo que alguém o tenha copiado; o token vai
+ * explícito porque o app sai da conta sem esperar a resposta (o interceptor já não o encontraria)
+ */
+export const logout = (token: string) =>
+  api.post<void>('/auth/logout', undefined, { headers: { Authorization: `Bearer ${token}` } }).then((r) => r.data);
 /** o backend responde 204 com ou sem conta para o e-mail; o link do e-mail abre o Nitrate web */
 export const requestPasswordReset = (email: string) => post<void>('/auth/forgot-password', { email });
 export const checkUsernameAvailability = (username: string) =>
@@ -90,6 +97,23 @@ export const removeFromWatchlist = (movieId: number) => del<void>(`/watchlist/${
 
 export const getMe = () => get<UserProfile>('/users/me');
 export const updateMyProfile = (data: ProfileUpdate) => put<UserProfile>('/users/me/profile', data);
+/** a foto vai como multipart; o backend recorta, reduz e devolve o perfil atualizado */
+export const uploadMyAvatar = (image: { uri: string; mimeType?: string }) => {
+  const body = new FormData();
+  // no React Native o FormData aceita o arquivo local pelo uri
+  body.append('file', { uri: image.uri, name: 'avatar.jpg', type: image.mimeType ?? 'image/jpeg' } as unknown as Blob);
+  return api
+    .put<UserProfile>('/users/me/avatar', body, { headers: { 'Content-Type': 'multipart/form-data' } })
+    .then((r) => r.data);
+};
+export const removeMyAvatar = () => del<UserProfile>('/users/me/avatar');
+/** as cenas de um filme do TMDB, para escolher o fundo do perfil */
+export const getMovieBackdrops = (tmdbId: number) => get<MovieBackdrops>(`/movies/tmdb/${tmdbId}/backdrops`);
+/** fundo do topo do perfil, com o enquadramento (x e y de 0 a 100) */
+export const setMyCover = (tmdbId: number, path: string, { x, y }: { x: number; y: number }) =>
+  put<UserProfile>('/users/me/cover', { tmdbId, path, x, y });
+/** volta para a cena do primeiro filme favorito */
+export const removeMyCover = () => del<UserProfile>('/users/me/cover');
 /** o backend derruba as outras sessões e devolve um token novo para este aparelho */
 export const changeMyPassword = (currentPassword: string, newPassword: string) =>
   put<AuthResponse>('/users/me/password', { currentPassword, newPassword });

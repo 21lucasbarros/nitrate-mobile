@@ -112,7 +112,7 @@ export function ActivityItem({ item, myUsername }: { item: Activity; myUsername?
       className="flex-row gap-3 border-b border-foreground/5 px-5 py-4 active:bg-surface">
       <Link href={`/u/${item.user.username}`} asChild>
         <Pressable hitSlop={6}>
-          <Avatar name={item.user.name} username={item.user.username} size="sm" />
+          <Avatar name={item.user.name} username={item.user.username} avatar={item.user.avatar} size="sm" />
         </Pressable>
       </Link>
 

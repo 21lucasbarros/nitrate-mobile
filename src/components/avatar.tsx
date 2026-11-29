@@ -1,8 +1,10 @@
+import { Image } from 'expo-image';
 import { Text, View } from 'react-native';
 
+import { apiAssetUrl } from '@/lib/config';
 import { colors } from '@/lib/theme';
 
-// ainda não temos foto de perfil: a inicial do nome numa cor derivada do username (igual ao web)
+// sem foto de perfil: a inicial do nome numa cor derivada do username (igual ao web)
 const PALETTE = [colors.blue, colors.orange, colors.violet, colors.crimson, colors.emerald, colors.teal];
 
 function colorFor(username: string): string {
@@ -16,11 +18,29 @@ const SIZES = { xs: 20, sm: 32, md: 40, lg: 64, xl: 96 } as const;
 interface AvatarProps {
   name: string;
   username: string;
+  /** caminho da foto na API (UserSummary.avatar); sem ele, mostra a inicial */
+  avatar?: string | null;
   size?: keyof typeof SIZES;
 }
 
-export function Avatar({ name, username, size = 'md' }: AvatarProps) {
+export function Avatar({ name, username, avatar, size = 'md' }: AvatarProps) {
   const px = SIZES[size];
+  // caminho que não é da API (outro domínio) é ignorado: fica a inicial
+  const src = apiAssetUrl(avatar);
+
+  if (src) {
+    return (
+      <Image
+        source={src}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={{ width: px, height: px, borderRadius: px / 2, backgroundColor: colors.surface }}
+        contentFit="cover"
+        transition={150}
+      />
+    );
+  }
+
   return (
     <View
       accessibilityElementsHidden

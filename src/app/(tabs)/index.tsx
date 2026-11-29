@@ -3,9 +3,8 @@ import { useQuery } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { Link, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
-import { Avatar } from '@/components/avatar';
 import { MovieRow, type RowItem } from '@/components/movie-row';
 import { ReviewCard } from '@/components/review-card';
 import { TabScroll } from '@/components/tab-screen';
@@ -17,7 +16,6 @@ import {
   getMyFeed,
   getMyRecommendations,
   getRecentReviews,
-  getSimilarUsers,
   getTrendingMovies,
   getUnreadNotificationsCount,
   getUserWatchlist,
@@ -64,11 +62,6 @@ export default function HomeScreen() {
   const recommendations = useQuery({
     queryKey: ['recommendations', user?.filmsCount],
     queryFn: getMyRecommendations,
-    enabled: !!user,
-  });
-  const similar = useQuery({
-    queryKey: ['similar', user?.followingCount, user?.filmsCount],
-    queryFn: getSimilarUsers,
     enabled: !!user,
   });
   const trending = useQuery({ queryKey: ['trending'], queryFn: getTrendingMovies, staleTime: 5 * 60_000 });
@@ -142,25 +135,6 @@ export default function HomeScreen() {
           <MovieRow items={feed.data?.map(reviewToRow)} />
         )}
       </Section>
-
-      {similar.data && similar.data.length > 0 && (
-        <Section title="Cinéfilos com gosto parecido">
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, gap: 10 }}>
-            {similar.data.slice(0, 8).map((u) => (
-              <Link key={u.username} href={`/u/${u.username}`} asChild>
-                <Pressable className="w-36 items-center gap-2 rounded-xl bg-surface px-3 py-4 active:opacity-80">
-                  <Avatar name={u.name} username={u.username} size="md" />
-                  <Text className="text-sm font-semibold text-foreground" numberOfLines={1}>
-                    {u.name}
-                  </Text>
-                  <Text className="text-xs text-brand-orange">{u.compatibility}% compatível</Text>
-                  <Text className="text-[11px] text-brand-slate">{u.sharedFilms} filmes em comum</Text>
-                </Pressable>
-              </Link>
-            ))}
-          </ScrollView>
-        </Section>
-      )}
 
       <Section title="Recomendado para você">
         {recommendations.data && recommendations.data.length === 0 ? (

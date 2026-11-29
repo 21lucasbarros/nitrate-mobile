@@ -46,6 +46,14 @@
             "com.instagram.android"
           ]
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "O Nitrate usa suas fotos para você escolher a foto de perfil.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
       ]
     ],
     "experiments": {
