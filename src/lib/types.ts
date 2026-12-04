@@ -57,10 +57,15 @@ export interface RegisterRequest {
 }
 
 export interface AuthResponse {
-  token: string;
+  token: string; // o app recebe o token no corpo (o site usa cookie e recebe null)
   name: string;
   username: string;
   email: string;
+}
+
+/** resposta 202 do cadastro e da troca de e-mail: o link de confirmação foi enviado */
+export interface PendingConfirmation {
+  message: string;
 }
 
 // ---------- usuários ----------
@@ -89,6 +94,9 @@ export interface UserProfile extends UserSummary {
   followsMe?: boolean | null; // este perfil segue quem está vendo ("Segue você")
   badges?: Badge[]; // selos concedidos pelo admin
   cover?: ProfileCover | null; // fundo do topo; null = a cena do primeiro favorito
+  email?: string | null; // só no próprio perfil (/users/me)
+  pendingEmail?: string | null; // só no próprio perfil: troca de e-mail esperando a confirmação pelo link
+  emailVerified?: boolean; // só no próprio perfil
 }
 
 /** uma cena de filme do TMDB no topo do perfil */

@@ -7,7 +7,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View, type
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Field } from '@/components/ui';
-import { errorMessage } from '@/lib/api';
+import { ApiError, errorMessage } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { useDebouncedValue } from '@/lib/hooks';
 import { openLegalPage, MIN_AGE } from '@/lib/legal';
@@ -20,7 +20,7 @@ import {
   type LoginFormData,
   type RegisterFormData,
 } from '@/lib/schemas';
-import { checkUsernameAvailability, login, register, requestPasswordReset } from '@/lib/services';
+import { checkUsernameAvailability, login, register, requestPasswordReset, resendVerification } from '@/lib/services';
 import { colors } from '@/lib/theme';
 
 type Mode = 'login' | 'register' | 'forgot';
@@ -57,7 +57,7 @@ export default function SignInScreen() {
 
         <View className="mt-8">
           {mode === 'login' && <LoginForm onForgot={() => setMode('forgot')} />}
-          {mode === 'register' && <RegisterForm />}
+          {mode === 'register' && <RegisterForm onGoToLogin={() => setMode('login')} />}
           {mode === 'forgot' && <ForgotForm onBack={() => setMode('login')} />}
         </View>
       </ScrollView>
@@ -68,6 +68,8 @@ export default function SignInScreen() {
 function LoginForm({ onForgot }: { onForgot: () => void }) {
   const signIn = useAuthStore((s) => s.signIn);
   const [error, setError] = useState<string | null>(null);
+  // senha certa, mas o e-mail ainda sem confirmar: o que foi digitado (e-mail ou usuário)
+  const [unverified, setUnverified] = useState<string | null>(null);
   const { control, handleSubmit, formState } = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
     defaultValues: { login: '', password: '' },
@@ -75,11 +77,17 @@ function LoginForm({ onForgot }: { onForgot: () => void }) {
 
   const onSubmit = handleSubmit(async (data) => {
     setError(null);
+    setUnverified(null);
     try {
       const response = await login({ login: data.login.trim(), password: data.password, rememberMe: true });
       await signIn(response.token);
     } catch (err) {
-      setError(errorMessage(err, 'Não foi possível entrar. Tente novamente.'));
+      if (err instanceof ApiError && err.code === 'EMAIL_NOT_VERIFIED') {
+        setError('Confirme seu e-mail para entrar: abra o link que enviamos quando você criou a conta.');
+        setUnverified(data.login.trim());
+      } else {
+        setError(errorMessage(err, 'Não foi possível entrar. Tente novamente.'));
+      }
     }
   });
 
@@ -102,6 +110,7 @@ function LoginForm({ onForgot }: { onForgot: () => void }) {
         </Pressable>
       </View>
       {error && <ErrorBox message={error} />}
+      {unverified !== null && <ResendVerification email={unverified.includes('@') ? unverified : null} />}
       <Button label="Entrar" onPress={onSubmit} loading={formState.isSubmitting} className="mt-2" />
     </View>
   );
@@ -157,9 +166,10 @@ function ForgotForm({ onBack }: { onBack: () => void }) {
   );
 }
 
-function RegisterForm() {
-  const signIn = useAuthStore((s) => s.signIn);
+function RegisterForm({ onGoToLogin }: { onGoToLogin: () => void }) {
   const [error, setError] = useState<string | null>(null);
+  // cadastro feito: a conta só vale depois de abrir o link enviado para este e-mail
+  const [sentTo, setSentTo] = useState<string | null>(null);
   const { control, handleSubmit, formState } = useForm<RegisterFormData>({
     resolver: zodResolver(registerSchema),
     defaultValues: { name: '', username: '', email: '', password: '', confirmPassword: '', acceptTerms: false },
@@ -179,12 +189,32 @@ function RegisterForm() {
     if (taken) return;
     setError(null);
     try {
-      const response = await register({ ...data, name: data.name.trim(), email: data.email.trim(), acceptedTerms: acceptTerms });
-      await signIn(response.token);
+      // não entra na conta: o backend manda um link de confirmação para o e-mail
+      await register({ ...data, name: data.name.trim(), email: data.email.trim(), acceptedTerms: acceptTerms });
+      setSentTo(data.email.trim());
     } catch (err) {
-      setError(errorMessage(err, 'Não foi possível criar a conta. Tente novamente.'));
+      // 409 só para o usuário: um e-mail já cadastrado recebe a mesma resposta do sucesso
+      setError(
+        err instanceof ApiError && err.status === 409
+          ? 'Esse usuário já existe.'
+          : errorMessage(err, 'Não foi possível criar a conta. Tente novamente.'),
+      );
     }
   });
+
+  if (sentTo) {
+    return (
+      <View className="gap-5">
+        <Text className="font-serif text-2xl text-foreground">Confira seu e-mail.</Text>
+        <Text className="text-[15px] leading-6 text-brand-slate">
+          Enviamos para <Text className="font-semibold text-foreground">{sentTo}</Text> um link para confirmar sua conta. Abra o
+          link e depois entre aqui com seu e-mail ou usuário e a senha. Não chegou? Olhe a caixa de spam ou peça de novo.
+        </Text>
+        <ResendVerification email={sentTo} />
+        <Button label="Já confirmei, entrar" onPress={onGoToLogin} />
+      </View>
+    );
+  }
 
   return (
     <View className="gap-5">
@@ -302,6 +332,68 @@ function TermsCheckbox({ control }: { control: Control<RegisterFormData> }) {
         </View>
       )}
     />
+  );
+}
+
+/**
+ * "Reenviar link" da confirmação de e-mail. Sem o e-mail (dá para entrar pelo usuário), pede o endereço.
+ * O backend responde 204 com ou sem conta pendente, então a mensagem é a mesma.
+ */
+function ResendVerification({ email }: { email: string | null }) {
+  const [typed, setTyped] = useState('');
+  const [status, setStatus] = useState<'idle' | 'sending' | 'sent'>('idle');
+  const [error, setError] = useState<string | null>(null);
+  const target = (email ?? typed).trim();
+  const valid = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(target);
+
+  const send = async () => {
+    if (!valid) return;
+    setStatus('sending');
+    setError(null);
+    try {
+      await resendVerification(target);
+      setStatus('sent');
+    } catch (err) {
+      setStatus('idle');
+      setError(
+        err instanceof ApiError && err.status === 429
+          ? 'Muitos pedidos em pouco tempo. Espere um pouco e tente de novo.'
+          : errorMessage(err, 'Não foi possível reenviar agora. Tente novamente.'),
+      );
+    }
+  };
+
+  if (status === 'sent') {
+    return (
+      <Text className="text-[15px] leading-6 text-brand-slate">
+        Se houver uma conta esperando confirmação, o link novo já está a caminho de{' '}
+        <Text className="font-semibold text-foreground">{target}</Text>. Olhe também a caixa de spam.
+      </Text>
+    );
+  }
+
+  return (
+    <View className="gap-3">
+      {email === null && (
+        <Field
+          label="E-mail da conta"
+          value={typed}
+          onChangeText={setTyped}
+          autoCapitalize="none"
+          autoComplete="email"
+          keyboardType="email-address"
+          textContentType="emailAddress"
+        />
+      )}
+      <Button
+        label="Reenviar link de confirmação"
+        variant="secondary"
+        onPress={send}
+        loading={status === 'sending'}
+        disabled={!valid}
+      />
+      {error && <Text className="text-sm text-brand-crimson">{error}</Text>}
+    </View>
   );
 }
 

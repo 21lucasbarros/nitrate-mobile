@@ -18,6 +18,7 @@ import type {
   MovieStats,
   MovieUserState,
   Page,
+  PendingConfirmation,
   PersonDetail,
   PersonSummary,
   ProfileUpdate,
@@ -42,7 +43,10 @@ const enc = encodeURIComponent;
 // ---------- auth ----------
 
 export const login = (data: LoginRequest) => post<AuthResponse>('/auth/login', data);
-export const register = (data: RegisterRequest) => post<AuthResponse>('/auth/register', data);
+/** não entra na conta: o backend responde 202 e manda o link de confirmação (que abre o Nitrate web) */
+export const register = (data: RegisterRequest) => post<PendingConfirmation>('/auth/register', data);
+/** o backend responde 204 com ou sem conta pendente para o e-mail */
+export const resendVerification = (email: string) => post<void>('/auth/resend-verification', { email });
 /**
  * encerra o token no backend, para ele não valer mais mesmo que alguém o tenha copiado; o token vai
  * explícito porque o app sai da conta sem esperar a resposta (o interceptor já não o encontraria)
@@ -117,6 +121,9 @@ export const removeMyCover = () => del<UserProfile>('/users/me/cover');
 /** o backend derruba as outras sessões e devolve um token novo para este aparelho */
 export const changeMyPassword = (currentPassword: string, newPassword: string) =>
   put<AuthResponse>('/users/me/password', { currentPassword, newPassword });
+/** pede a troca do e-mail (202): ela só vale depois da confirmação pelo link enviado ao endereço novo */
+export const changeMyEmail = (email: string, password: string) =>
+  put<PendingConfirmation>('/users/me/email', { email, password });
 export const getMyNotifications = () => get<AppNotification[]>('/users/me/notifications');
 export const getUnreadNotificationsCount = () => get<{ count: number }>('/users/me/notifications/unread-count');
 export const markNotificationsRead = () => post<void>('/users/me/notifications/read');

@@ -5,10 +5,13 @@ import { API_BASE_URL } from './config';
 
 export class ApiError extends Error {
   status: number;
+  /** código do erro quando o backend manda um (ex.: "EMAIL_NOT_VERIFIED" no login) */
+  code: string | null;
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, code: string | null = null) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -27,7 +30,7 @@ api.interceptors.request.use((config) => {
 
 api.interceptors.response.use(
   (response) => response,
-  (error: AxiosError<{ message?: string }>) => {
+  (error: AxiosError<{ message?: string; code?: string }>) => {
     const status = error.response?.status ?? 0;
     // token recusado pelo backend: a sessão não vale mais
     if (status === 401 && useAuthStore.getState().token) {
@@ -36,7 +39,8 @@ api.interceptors.response.use(
     const message =
       error.response?.data?.message ??
       (status === 0 ? 'Não foi possível falar com o servidor. Verifique sua conexão.' : `Erro ${status}`);
-    return Promise.reject(new ApiError(message, status));
+    const code = typeof error.response?.data?.code === 'string' ? error.response.data.code : null;
+    return Promise.reject(new ApiError(message, status, code));
   },
 );
 

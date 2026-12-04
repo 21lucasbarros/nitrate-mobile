@@ -10,10 +10,22 @@ function devMachineUrl(): string | null {
   return `http://${hostUri.split(':')[0]}:8080`;
 }
 
+/**
+ * Em release, a API vem só de EXPO_PUBLIC_API_URL e precisa ser https: o token e a senha não podem
+ * passar em texto puro. Sem ela (ou com http), o app para logo ao abrir em vez de cair num endereço
+ * de desenvolvimento.
+ */
+function apiBaseUrl(): string {
+  const configured = process.env.EXPO_PUBLIC_API_URL;
+  if (__DEV__) return configured || devMachineUrl() || 'http://localhost:8080';
+  if (!configured?.startsWith('https://')) {
+    throw new Error('EXPO_PUBLIC_API_URL precisa estar definida e começar com https:// no build de release');
+  }
+  return configured;
+}
+
 // tira a barra final para não gerar "//auth/login"
-export const API_BASE_URL = (
-  process.env.EXPO_PUBLIC_API_URL || devMachineUrl() || 'http://localhost:8080'
-).replace(/\/+$/, '');
+export const API_BASE_URL = apiBaseUrl().replace(/\/+$/, '');
 
 /**
  * URL completa de um arquivo servido pela API (ex.: a foto de perfil, "/users/ana/avatar?v=123").

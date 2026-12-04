@@ -443,7 +443,8 @@ function WhereToWatch({ providers }: { providers: WatchProviders }) {
           </View>
         </View>
       ))}
-      {providers.link && (
+      {/* só https: o link vem do backend (JustWatch) e não pode abrir outro esquema */}
+      {providers.link?.startsWith('https://') && (
         <Pressable onPress={() => WebBrowser.openBrowserAsync(providers.link!)} hitSlop={6}>
           <Text className="text-xs text-brand-slate/70 underline">Dados da JustWatch</Text>
         </Pressable>
