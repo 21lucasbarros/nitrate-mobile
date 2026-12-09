@@ -24,6 +24,8 @@ import type {
   ProfileUpdate,
   Recommendation,
   RegisterRequest,
+  ReportReason,
+  ReportTarget,
   ReviewComment,
   ReviewEngagement,
   ReviewRequest,
@@ -145,6 +147,18 @@ export const followUser = (username: string) => post<void>(`/users/${enc(usernam
 export const unfollowUser = (username: string) => del<void>(`/users/${enc(username)}/follow`);
 export const getFollowers = (username: string) => get<UserSummary[]>(`/users/${enc(username)}/followers`);
 export const getFollowing = (username: string) => get<UserSummary[]>(`/users/${enc(username)}/following`);
+export const blockUser = (username: string) => post<void>(`/users/${enc(username)}/block`);
+export const unblockUser = (username: string) => del<void>(`/users/${enc(username)}/block`);
+export const getBlockedUsers = () => get<UserSummary[]>('/users/me/blocks');
+export const deleteMyAccount = (password: string) => del<void>('/users/me', { password });
+/** no perfil vai o @; no resto, o id da review, do comentário ou da lista */
+export const report = (type: ReportTarget, target: string, reason: ReportReason, details: string) =>
+  post<void>('/reports', {
+    type,
+    ...(type === 'USER' ? { username: target } : { targetId: Number(target) }),
+    reason,
+    details: details.trim() || null,
+  });
 export const searchUsers = (q: string) => get<UserSummary[]>('/users/search', { q });
 
 /** feed de atividade meu e de quem eu sigo; `before` (ISO) pede a página seguinte */

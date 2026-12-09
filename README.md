@@ -29,7 +29,8 @@ EXPO_PUBLIC_WEB_URL=https://seu-nitrate.exemplo.com
 - **Filme**: cena de fundo, nota rápida em meias estrelas, curtir, watchlist, adicionar à lista, histograma das notas, elenco, ficha técnica, onde assistir e reviews.
 - **Registrar / editar review**: nota, curtida, data, reassistido, texto com negrito/itálico/citação e spoiler.
 - **Review**: texto formatado, curtidas e comentários.
-- **Pessoa**, **Lista**, **Radar de estreias** (notificações) e **Configurações** (perfil e sair).
+- **Pessoa**, **Lista**, **Radar de estreias** (notificações) e **Configurações** (perfil, senha, perfis bloqueados, sair e excluir a conta).
+- **Denunciar e bloquear**: bandeira na review, nos comentários e na lista, e o menu “…” do perfil (denunciar, bloquear e desbloquear); o perfil bloqueado mostra um aviso no lugar das abas.
 
 ## Estrutura
 

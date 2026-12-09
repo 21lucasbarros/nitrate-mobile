@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as WebBrowser from 'expo-web-browser';
@@ -19,9 +19,21 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { COVER_HEIGHT, coverContentPosition, coverPositionOf, type CoverPosition } from '@/lib/cover';
+import { errorMessage } from '@/lib/api';
+import { confirmAction, showActions, showError } from '@/lib/dialogs';
 import { shortDate, toRating } from '@/lib/format';
+import { meKey } from '@/lib/hooks';
 import { backdropUrl } from '@/lib/images';
-import { getFavoritePeople, getMovieCredits, getProfile, getUserLists, getUserReviews, getUserWatchlist } from '@/lib/services';
+import {
+  blockUser,
+  getFavoritePeople,
+  getMovieCredits,
+  getProfile,
+  getUserLists,
+  getUserReviews,
+  getUserWatchlist,
+  unblockUser,
+} from '@/lib/services';
 import { colors } from '@/lib/theme';
 import type { FavoritePeople, Movie, MovieList, MovieReview, UserProfile } from '@/lib/types';
 
@@ -32,7 +44,7 @@ import { FollowButton } from './people';
 import { Poster } from './poster';
 import { ReviewCard } from './review-card';
 import { StarRating } from './stars';
-import { EmptyText, ErrorState, Loading, SectionHeading, Segmented } from './ui';
+import { Button, EmptyText, ErrorState, Loading, SectionHeading, Segmented } from './ui';
 
 type Tab = 'diario' | 'reviews' | 'watchlist' | 'listas' | 'favoritos';
 
@@ -58,6 +70,8 @@ export function ProfileView({ username, own, inTab }: ProfileViewProps) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const [tab, setTab] = useState<Tab>('diario');
+  // perfil bloqueado: o conteúdo só aparece se a pessoa escolher ver mesmo assim
+  const [revealed, setRevealed] = useState(false);
 
   const profile = useQuery({ queryKey: ['profile', username], queryFn: () => getProfile(username) });
   const diary = useInfiniteQuery({
@@ -83,11 +97,14 @@ export function ProfileView({ username, own, inTab }: ProfileViewProps) {
   if (profile.isError) return <ErrorState message="Perfil não encontrado." onRetry={() => profile.refetch()} />;
 
   const user = profile.data;
+  const blockedHidden = !!user.blockedByMe && !revealed;
   const posterWidth = Math.floor((Math.min(width, 700) - 40 - 12 * (COLUMNS - 1)) / COLUMNS);
 
   let rows: Row[] = [];
   let loading = false;
-  if (tab === 'diario' || tab === 'reviews') {
+  if (blockedHidden) {
+    // o aviso fica no lugar das abas (ListEmptyComponent)
+  } else if (tab === 'diario' || tab === 'reviews') {
     const reviews = diary.data?.pages.flatMap((p) => p.items) ?? [];
     rows = reviews.map((review) => ({ kind: tab === 'diario' ? 'diary' : 'review', review }));
     loading = diary.isPending;
@@ -143,23 +160,25 @@ export function ProfileView({ username, own, inTab }: ProfileViewProps) {
       ListHeaderComponent={
         <View>
           <ProfileHeader user={user} own={own} inTab={inTab} />
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            className="pb-2 pt-8"
-            contentContainerStyle={{ paddingHorizontal: 20 }}>
-            <Segmented
-              value={tab}
-              onChange={setTab}
-              options={[
-                { value: 'diario', label: 'Diário' },
-                { value: 'reviews', label: 'Reviews' },
-                { value: 'watchlist', label: 'Watchlist' },
-                { value: 'listas', label: 'Listas' },
-                { value: 'favoritos', label: 'Favoritos' },
-              ]}
-            />
-          </ScrollView>
+          {!blockedHidden && (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              className="pb-2 pt-8"
+              contentContainerStyle={{ paddingHorizontal: 20 }}>
+              <Segmented
+                value={tab}
+                onChange={setTab}
+                options={[
+                  { value: 'diario', label: 'Diário' },
+                  { value: 'reviews', label: 'Reviews' },
+                  { value: 'watchlist', label: 'Watchlist' },
+                  { value: 'listas', label: 'Listas' },
+                  { value: 'favoritos', label: 'Favoritos' },
+                ]}
+              />
+            </ScrollView>
+          )}
         </View>
       }
       renderItem={({ item: row }) => {
@@ -191,7 +210,9 @@ export function ProfileView({ username, own, inTab }: ProfileViewProps) {
         if ((tab === 'diario' || tab === 'reviews') && diary.hasNextPage && !diary.isFetchingNextPage) diary.fetchNextPage();
       }}
       ListEmptyComponent={
-        loading ? (
+        blockedHidden ? (
+          <BlockedNotice username={user.username} onReveal={() => setRevealed(true)} />
+        ) : loading ? (
           <ActivityIndicator className="py-10" color={colors.slate} />
         ) : (
           <View className="px-5 py-6">
@@ -201,6 +222,76 @@ export function ProfileView({ username, own, inTab }: ProfileViewProps) {
       }
       ListFooterComponent={diary.isFetchingNextPage ? <ActivityIndicator className="py-6" color={colors.slate} /> : undefined}
     />
+  );
+}
+
+/** o "…" no perfil de outra pessoa: denunciar e bloquear (ou desbloquear) */
+function ProfileMenu({ user }: { user: UserProfile }) {
+  const router = useRouter();
+  const block = useBlock(user.username);
+  const blocked = !!user.blockedByMe;
+  const firstName = user.name.split(' ')[0];
+
+  const confirmBlock = () =>
+    blocked
+      ? confirmAction(`Desbloquear @${user.username}?`, `${firstName} volta a poder seguir você e interagir com o que você publica.`, 'Desbloquear', () =>
+          block.mutate(false),
+        )
+      : confirmAction(
+          `Bloquear @${user.username}?`,
+          `Vocês deixam de se seguir, ${firstName} não consegue seguir você, curtir nem comentar o que você publica, e as reviews, listas e comentários de ${firstName} somem para você. ${firstName} não é avisado(a).`,
+          'Bloquear',
+          () => block.mutate(true),
+        );
+
+  return (
+    <Pressable
+      onPress={() =>
+        showActions(`@${user.username}`, [
+          {
+            label: 'Denunciar perfil',
+            onPress: () => router.push({ pathname: '/denunciar', params: { type: 'USER', target: user.username } }),
+          },
+          { label: blocked ? 'Desbloquear' : 'Bloquear', onPress: confirmBlock, destructive: !blocked },
+        ])
+      }
+      hitSlop={10}
+      accessibilityLabel="Mais opções"
+      className="rounded-full bg-background/60 p-1.5">
+      <Ionicons name="ellipsis-horizontal" size={20} color={colors.foreground} />
+    </Pressable>
+  );
+}
+
+/** bloquear desfaz o seguir dos dois lados: recarrega o perfil, a conta e os feeds */
+function useBlock(username: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (block: boolean) => (block ? blockUser(username) : unblockUser(username)),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['profile', username] });
+      queryClient.invalidateQueries({ queryKey: meKey });
+      queryClient.invalidateQueries({ queryKey: ['feed'] });
+      queryClient.invalidateQueries({ queryKey: ['blocked-users'] });
+    },
+    onError: (err) => showError('Não foi possível agora', errorMessage(err)),
+  });
+}
+
+function BlockedNotice({ username, onReveal }: { username: string; onReveal: () => void }) {
+  const unblock = useBlock(username);
+  return (
+    <View className="items-center px-8 py-12">
+      <Ionicons name="ban-outline" size={32} color={colors.slate} />
+      <Text className="mt-4 text-center text-lg font-semibold text-foreground">Você bloqueou @{username}</Text>
+      <Text className="mt-2 text-center text-sm leading-5 text-brand-slate">
+        As reviews, listas e comentários deste perfil não aparecem para você no Nitrate.
+      </Text>
+      <View className="mt-6 flex-row gap-3">
+        <Button label="Ver mesmo assim" variant="secondary" size="sm" onPress={onReveal} />
+        <Button label="Desbloquear" variant="ghost" size="sm" loading={unblock.isPending} onPress={() => unblock.mutate(false)} />
+      </View>
+    </View>
   );
 }
 
@@ -253,6 +344,7 @@ function ProfileHeader({ user, own, inTab }: { user: UserProfile; own: boolean; 
               </Pressable>
             </Link>
           )}
+          {!own && <ProfileMenu user={user} />}
           {inTab && (
             <Link href="/configuracoes" asChild>
               <Pressable hitSlop={10} accessibilityLabel="Configurações" className="rounded-full bg-background/60 p-1.5">
@@ -301,7 +393,8 @@ function ProfileHeader({ user, own, inTab }: { user: UserProfile; own: boolean; 
               </Pressable>
             </Link>
           ) : (
-            user.followedByMe !== null && (
+            user.followedByMe !== null &&
+            !user.blockedByMe && (
               // key: o estado otimista do botão recomeça se o perfil recarregar com outro valor
               <FollowButton key={String(user.followedByMe)} username={user.username} following={user.followedByMe} />
             )

@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Constants from 'expo-constants';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { useRouter } from 'expo-router';
+import { Link, useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
@@ -22,9 +22,12 @@ import { backdropUrl } from '@/lib/images';
 import {
   changeMyPassword,
   checkUsernameAvailability,
+  deleteMyAccount,
+  getBlockedUsers,
   logout,
   removeMyAvatar,
   removeMyCover,
+  unblockUser,
   updateMyProfile,
   uploadMyAvatar,
 } from '@/lib/services';
@@ -59,14 +62,18 @@ export default function SettingsScreen() {
 
         <PasswordForm />
 
+        <BlockedUsers />
+
         <View className="mt-12">
           <SectionHeading title="Conta" />
           <Text className="mb-4 text-sm text-brand-slate">
-            Conectado como <Text className="font-semibold text-foreground">@{me.data.username}</Text>. Para exportar seus dados ou
-            excluir a conta, use o Nitrate na web.
+            Conectado como <Text className="font-semibold text-foreground">@{me.data.username}</Text>. Para exportar seus dados,
+            use o Nitrate na web.
           </Text>
           <Button label="Sair" variant="danger" icon="log-out-outline" onPress={confirmSignOut} />
         </View>
+
+        <DeleteAccount username={me.data.username} />
 
         <View className="mt-12">
           <SectionHeading title="Sobre" />
@@ -308,6 +315,113 @@ function CoverSetting({ user }: { user: UserProfile }) {
 }
 
 /** troca a senha sabendo a atual; as outras sessões caem e este aparelho recebe um token novo */
+/** quem eu bloqueei; desbloquear aqui ou pelo menu do perfil */
+function BlockedUsers() {
+  const queryClient = useQueryClient();
+  const blocked = useQuery({ queryKey: ['blocked-users'], queryFn: getBlockedUsers });
+  const unblock = useMutation({
+    mutationFn: (username: string) => unblockUser(username),
+    onSuccess: (_data, username) => {
+      queryClient.invalidateQueries({ queryKey: ['blocked-users'] });
+      queryClient.invalidateQueries({ queryKey: ['profile', username] });
+    },
+    onError: (err) => showError('Não foi possível desbloquear', errorMessage(err)),
+  });
+
+  return (
+    <View className="mt-12">
+      <SectionHeading title="Perfis bloqueados" count={blocked.data?.length || undefined} />
+      <Text className="mb-2 text-sm leading-5 text-brand-slate">
+        Quem você bloqueia não consegue seguir você, curtir nem comentar o que você publica, e o conteúdo dessas pessoas não
+        aparece para você. Para bloquear alguém, use o menu “…” no perfil da pessoa.
+      </Text>
+      {blocked.isPending ? (
+        <ActivityIndicator className="py-4" color={colors.slate} />
+      ) : blocked.data?.length === 0 ? (
+        <Text className="text-sm text-brand-slate/70">Você não bloqueou ninguém.</Text>
+      ) : (
+        blocked.data?.map((u) => (
+          <View key={u.username} className="flex-row items-center gap-3 border-b border-foreground/5 py-3">
+            <Link href={`/u/${u.username}`} asChild>
+              <Pressable className="min-w-0 flex-1 flex-row items-center gap-3 active:opacity-70">
+                <Avatar name={u.name} username={u.username} avatar={u.avatar} size="sm" />
+                <View className="min-w-0 flex-1">
+                  <Text className="text-[15px] font-medium text-foreground" numberOfLines={1}>{u.name}</Text>
+                  <Text className="text-xs text-brand-slate" numberOfLines={1}>@{u.username}</Text>
+                </View>
+              </Pressable>
+            </Link>
+            <Button
+              label="Desbloquear"
+              variant="secondary"
+              size="sm"
+              loading={unblock.isPending && unblock.variables === u.username}
+              onPress={() => unblock.mutate(u.username)}
+            />
+          </View>
+        ))
+      )}
+    </View>
+  );
+}
+
+/** exclusão da conta pelo app (exigida pela App Store): pede a senha e apaga tudo na hora */
+function DeleteAccount({ username }: { username: string }) {
+  const signOut = useAuthStore((s) => s.signOut);
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState('');
+
+  const remove = useMutation({
+    mutationFn: () => deleteMyAccount(password),
+    onSuccess: () => signOut(),
+    onError: (err) => showError('Não foi possível excluir a conta', errorMessage(err)),
+  });
+
+  return (
+    <View className="mt-12">
+      <SectionHeading title="Excluir conta" />
+      <Text className="mb-4 text-sm leading-5 text-brand-slate">
+        Apaga sua conta e tudo ligado a ela, para sempre: diário, reviews, notas, watchlist, favoritos, listas, seguidores e
+        notificações. Não dá para desfazer.
+      </Text>
+      {open ? (
+        <View className="gap-4">
+          <Field
+            label={`Sua senha (@${username})`}
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry
+            autoCapitalize="none"
+            autoComplete="current-password"
+            textContentType="password"
+          />
+          <Button
+            label="Excluir para sempre"
+            variant="danger"
+            icon="trash-outline"
+            loading={remove.isPending}
+            disabled={!password}
+            onPress={() =>
+              confirmAction('Excluir sua conta?', 'Tudo o que você registrou no Nitrate será apagado na hora.', 'Excluir', () => remove.mutate())
+            }
+          />
+          <Button
+            label="Cancelar"
+            variant="ghost"
+            size="sm"
+            onPress={() => {
+              setOpen(false);
+              setPassword('');
+            }}
+          />
+        </View>
+      ) : (
+        <Button label="Excluir minha conta" variant="danger" icon="trash-outline" onPress={() => setOpen(true)} />
+      )}
+    </View>
+  );
+}
+
 function PasswordForm() {
   const signIn = useAuthStore((s) => s.signIn);
   const [current, setCurrent] = useState('');

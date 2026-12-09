@@ -112,17 +112,30 @@ export default function ReviewScreen() {
     }
   };
 
+  const reportHref = (type: 'REVIEW' | 'REVIEW_COMMENT', target: number) =>
+    ({ pathname: '/denunciar', params: { type, target: String(target) } }) as const;
+
   const confirmDelete = (commentId: number) =>
     confirmAction('Apagar comentário?', undefined, 'Apagar', () => remove.mutate(commentId));
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1 bg-background" keyboardVerticalOffset={90}>
-      {isOwn && (
+      {isOwn ? (
         <Stack.Screen
           options={{
             headerRight: () => (
               <Pressable onPress={openMenu} hitSlop={10} accessibilityLabel="Mais opções">
                 <Ionicons name="ellipsis-horizontal-circle-outline" size={24} color={colors.foreground} />
+              </Pressable>
+            ),
+          }}
+        />
+      ) : (
+        <Stack.Screen
+          options={{
+            headerRight: () => (
+              <Pressable onPress={() => router.push(reportHref('REVIEW', r.id))} hitSlop={10} accessibilityLabel="Denunciar review">
+                <Ionicons name="flag-outline" size={21} color={colors.foreground} />
               </Pressable>
             ),
           }}
@@ -229,11 +242,18 @@ export default function ReviewScreen() {
                     {c.text}
                   </Text>
                 </View>
-                {canDelete && (
-                  <Pressable onPress={() => confirmDelete(c.id)} hitSlop={8} accessibilityLabel="Apagar comentário">
-                    <Ionicons name="trash-outline" size={16} color={colors.slate} />
-                  </Pressable>
-                )}
+                <View className="flex-row gap-4">
+                  {me?.username !== c.user.username && (
+                    <Pressable onPress={() => router.push(reportHref('REVIEW_COMMENT', c.id))} hitSlop={8} accessibilityLabel="Denunciar comentário">
+                      <Ionicons name="flag-outline" size={16} color={colors.slate} />
+                    </Pressable>
+                  )}
+                  {canDelete && (
+                    <Pressable onPress={() => confirmDelete(c.id)} hitSlop={8} accessibilityLabel="Apagar comentário">
+                      <Ionicons name="trash-outline" size={16} color={colors.slate} />
+                    </Pressable>
+                  )}
+                </View>
               </Pressable>
             );
           })}

@@ -79,6 +79,7 @@ export default function RootLayout() {
               <Stack.Screen name="favoritos-pessoas" options={{ presentation: 'modal', title: '' }} />
               <Stack.Screen name="compartilhar-story" options={{ presentation: 'modal', title: 'Compartilhar nos Stories' }} />
               <Stack.Screen name="adicionar-a-lista" options={{ presentation: 'formSheet', title: 'Adicionar à lista', sheetAllowedDetents: [0.6, 1] }} />
+              <Stack.Screen name="denunciar" options={{ presentation: 'formSheet', title: 'Denunciar', sheetAllowedDetents: [0.75, 1] }} />
             </Stack.Protected>
             <Stack.Protected guard={!signedIn}>
               <Stack.Screen name="entrar" options={{ headerShown: false }} />

@@ -66,7 +66,14 @@ export default function ListScreen() {
                   <Ionicons name="trash-outline" size={21} color={colors.crimson} />
                 </Pressable>
               )
-            : undefined,
+            : () => (
+                <Pressable
+                  onPress={() => router.push({ pathname: '/denunciar', params: { type: 'LIST', target: String(l.id) } })}
+                  hitSlop={10}
+                  accessibilityLabel="Denunciar lista">
+                  <Ionicons name="flag-outline" size={21} color={colors.foreground} />
+                </Pressable>
+              ),
         }}
       />
       <FlatList

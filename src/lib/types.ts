@@ -97,7 +97,12 @@ export interface UserProfile extends UserSummary {
   email?: string | null; // só no próprio perfil (/users/me)
   pendingEmail?: string | null; // só no próprio perfil: troca de e-mail esperando a confirmação pelo link
   emailVerified?: boolean; // só no próprio perfil
+  blockedByMe?: boolean | null; // quem está vendo bloqueou este perfil; null no próprio perfil
 }
+
+// denúncias: espelha Report.TargetType e Report.Reason do backend
+export type ReportTarget = 'USER' | 'REVIEW' | 'REVIEW_COMMENT' | 'LIST';
+export type ReportReason = 'SPAM' | 'HARASSMENT' | 'HATE' | 'SEXUAL' | 'VIOLENCE' | 'SPOILER' | 'OTHER';
 
 /** uma cena de filme do TMDB no topo do perfil */
 export interface ProfileCover {
